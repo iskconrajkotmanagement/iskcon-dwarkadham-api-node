@@ -1,15 +1,12 @@
 import express from "express";
 import jwt from "jsonwebtoken";
 import Admin from "../modules/admin/admin.model.js";
-import Donation from "../modules/donation/donation.model.js";
 import Event from "../modules/event/event.model.js";
 import Blog from "../modules/blog/blog.model.js";
 import Contact from "../modules/contact/contact.model.js";
-import GuestHouseBooking from "../modules/guesthouse/guesthouseBooking.model.js";
 import Video from "../modules/video/video.model.js";
 import Darshan from "../modules/darshan/darshan.model.js";
 import Gallery from "../modules/gallery/gallery.model.js";
-import Form from "../modules/form/form.model.js";
 import Media from "../modules/media/media.model.js";
 import auth from "../middleware/auth.js";
 import {
@@ -17,7 +14,6 @@ import {
   requireSuperAdmin,
 } from "../middleware/requirePermission.js";
 import { ADMIN_TABS, ALL_TAB_IDS } from "../config/permissions.js";
-import { getPagination } from "../utils/pagination.js";
 import cloudinary from "../config/cloudinary.js";
 
 const router = express.Router();
@@ -244,127 +240,27 @@ router.delete("/users/:id", auth, requireSuperAdmin, async (req, res) => {
 
 // ── Module Protected Admin Routes ─────────────────────────────────────
 
-// Get Donations Route (Protected with Pagination and Module Permission)
-router.get("/donations", auth, requirePermission("donations"), async (req, res) => {
-  try {
-    const { startDate, endDate, status, cause } = req.query;
-    const { page, limit, skip } = getPagination(req.query, 20);
-
-    // Default to today
-    let start = new Date();
-    start.setHours(0, 0, 0, 0);
-
-    let end = new Date();
-    end.setHours(23, 59, 59, 999);
-
-    if (startDate) {
-      start = new Date(startDate);
-      start.setHours(0, 0, 0, 0);
-    }
-
-    if (endDate) {
-      end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
-    }
-
-    const query = {
-      createdAt: { $gte: start, $lte: end },
-    };
-
-    if (status && status !== "all") {
-      query.status = status;
-    }
-
-    if (cause && cause !== "all") {
-      query.cause = new RegExp(cause, "i");
-    }
-
-    const total = await Donation.countDocuments(query);
-    const donations = await Donation.find(query)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit);
-
-    // Calculate total amount for the filtered period (all successes, not just the page)
-    const allFilteredDonations = await Donation.find({
-      ...query,
-      status: "success",
-    }).select("amount");
-
-    const totalAmount = allFilteredDonations.reduce(
-      (sum, d) => sum + d.amount,
-      0,
-    );
-
-    res.json({
-      donations,
-      totalAmount,
-      currentPage: page,
-      totalPages: Math.ceil(total / limit),
-      totalDonations: total,
-    });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-});
-
 // Dashboard Stats Route (Protected with Module Permission)
 router.get("/dashboard", auth, requirePermission("dashboard"), async (req, res) => {
   try {
-    let startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-
-    let endOfToday = new Date();
-    endOfToday.setHours(23, 59, 59, 999);
-
-    const todayDonationsQuery = {
-      createdAt: { $gte: startOfToday, $lte: endOfToday },
-      status: "success",
-    };
-
-    const [
-      events,
-      blogs,
-      submissions,
-      donations,
-      bookings,
-      videos,
-      darshans,
-      gallery,
-      forms,
-      todaysDonations,
-    ] = await Promise.all([
-      Event.countDocuments(),
-      Blog.countDocuments(),
-      Contact.countDocuments(),
-      Donation.countDocuments({
-        createdAt: { $gte: startOfToday, $lte: endOfToday },
-      }),
-      GuestHouseBooking.countDocuments(),
-      Video.countDocuments(),
-      Darshan.countDocuments(),
-      Gallery.countDocuments(),
-      Form.countDocuments(),
-      Donation.find(todayDonationsQuery).select("amount"),
-    ]);
-
-    const donationsAmount = todaysDonations.reduce(
-      (sum, d) => sum + d.amount,
-      0,
-    );
+    const [events, blogs, submissions, videos, darshans, gallery] =
+      await Promise.all([
+        Event.countDocuments(),
+        Blog.countDocuments(),
+        Contact.countDocuments(),
+        Video.countDocuments(),
+        Darshan.countDocuments(),
+        Gallery.countDocuments(),
+      ]);
 
     res.json({
       stats: {
         events,
         blogs,
         submissions,
-        donations,
-        donationsAmount,
-        bookings,
         videos,
         darshans,
         gallery,
-        forms,
       },
     });
   } catch (error) {
@@ -375,7 +271,6 @@ router.get("/dashboard", auth, requirePermission("dashboard"), async (req, res) 
 // Manual Media Cleanup Route (Superadmin Only)
 router.post("/cleanup-media", auth, requireSuperAdmin, async (req, res) => {
   try {
-    // If 'days' query param is provided, use it. Otherwise, clean all unused media immediately.
     const days = req.query.days ? parseInt(req.query.days) : 0;
     const dateLimit = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
