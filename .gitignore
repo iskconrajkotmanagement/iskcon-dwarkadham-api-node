@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+/venv/
+__pycache__/
+
+# Build artifacts
+/build/
+/dist/
+target/
+*.class
+*.exe
+
+# Temporary or log files
+*.log
+*.tmp
+
+# Sensitive files
+.env
+.env.local
+
+# OS and IDE specific files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
